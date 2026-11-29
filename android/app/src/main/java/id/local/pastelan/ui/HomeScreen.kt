@@ -9,7 +9,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,21 +27,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -51,7 +45,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -79,13 +71,12 @@ import kotlinx.coroutines.withContext
 /**
  * Satu layar: kotak kirim di atas, riwayat server di bawah (terbaru di atas, sama dengan PWA).
  * Ketuk item = salin; tekan lama = menu (Salin, Bagikan, Hapus). Pengaturan lewat ikon ⚙.
+ * (Sekarang: lewat tab Umum / Koneksi / Tentang di bar atas, lihat [MacToolbar].)
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(model: MainModel, openSettings: () -> Unit) {
+fun HomeScreen(model: MainModel, openTab: (Tab) -> Unit) {
     val state by model.state.collectAsState()
     val snack = remember { SnackbarHostState() }
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val list = rememberLazyListState()
 
     LaunchedEffect(model.message) {
@@ -100,36 +91,14 @@ fun HomeScreen(model: MainModel, openSettings: () -> Unit) {
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("PasteLAN")
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            Modifier.size(10.dp).clip(CircleShape).background(
-                                when {
-                                    state.connected -> Ok
-                                    state.error != null -> MaterialTheme.colorScheme.error
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            ).testTag("status"),
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = openSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan") }
-                },
-                scrollBehavior = scroll,
-            )
-        },
+        // bar atas ala toolbar Pengaturan Mac (dulu LargeTopAppBar + ikon ⚙)
+        topBar = { MacToolbar(model, Tab.Clipboard, openTab) },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().padding(pad).imePadding(),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item { Composer(model) }

@@ -21,6 +21,7 @@ import id.local.pastelan.ui.LoginScreen
 import id.local.pastelan.ui.MainModel
 import id.local.pastelan.ui.PasteLANTheme
 import id.local.pastelan.ui.SettingsScreen
+import id.local.pastelan.ui.Tab
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -63,20 +64,20 @@ class UiTest {
     @Test fun screens() {
         val model = MainModel(app)
         Sync.demo(SyncState(items = items, session = "s1", you = "hp", loaded = true, connected = true))
-        var screen by mutableStateOf("login")
+        var screen by mutableStateOf<Tab?>(null) // null = layar masuk
         compose.setContent {
             PasteLANTheme {
-                when (screen) {
-                    "login" -> LoginScreen(model, "https://paste.contoh.id/#pair=AbC123")
-                    "home" -> HomeScreen(model) { screen = "settings" }
-                    else -> SettingsScreen(model) { screen = "home" }
+                when (val t = screen) {
+                    null -> LoginScreen(model, "https://paste.contoh.id/#pair=AbC123")
+                    Tab.Clipboard -> HomeScreen(model) { screen = it }
+                    else -> SettingsScreen(model, t) { screen = it }
                 }
             }
         }
         compose.onNodeWithText("Scan QR dari Mac").assertExists()
         shot("1-masuk")
 
-        screen = "home"
+        screen = Tab.Clipboard
         compose.onNodeWithText("ssh deploy@10.0.0.5 -p 2222").assertExists()
         compose.onNodeWithText("HP ini · ", substring = true).assertExists() // kiriman HP sendiri
         shot("2-riwayat")
@@ -86,9 +87,18 @@ class UiTest {
         compose.waitUntil(3_000) { clipboardText() == "ssh deploy@10.0.0.5 -p 2222" }
 
         compose.onNodeWithText("Pengaturan", useUnmergedTree = true).assertDoesNotExist()
-        screen = "settings"
+        // pindah tab lewat bar atas (ala Mac)
+        compose.onNodeWithTag("tab-General").performClick()
         compose.onNodeWithText("Salin otomatis").assertExists()
         shot("3-pengaturan")
+
+        compose.onNodeWithTag("tab-Connection").performClick()
+        compose.onNodeWithText("Keluar dari server").assertExists()
+        compose.onNodeWithText("Salin otomatis").assertDoesNotExist()
+        shot("4-koneksi")
+
+        compose.onNodeWithTag("tab-Clipboard").performClick()
+        compose.onNodeWithText("ssh deploy@10.0.0.5 -p 2222").assertExists()
     }
 
     private fun clipboardText() =

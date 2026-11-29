@@ -17,13 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -31,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +39,9 @@ import androidx.compose.ui.unit.dp
 import id.local.pastelan.Prefs
 import id.local.pastelan.Updater
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Tab Umum / Koneksi / Tentang (isi Pengaturan dibagi per tab seperti di Mac). */
 @Composable
-fun SettingsScreen(model: MainModel, close: () -> Unit) {
+fun SettingsScreen(model: MainModel, tab: Tab, openTab: (Tab) -> Unit) {
     val ctx = LocalContext.current
     val p = model.prefs
     var bg by remember { mutableStateOf(p.backgroundSync) }
@@ -55,18 +49,15 @@ fun SettingsScreen(model: MainModel, close: () -> Unit) {
     var autoCopy by remember { mutableStateOf(p.autoCopy) }
     var sendNotify by remember { mutableStateOf(p.sendNotify) }
     var confirm by remember { mutableStateOf<String?>(null) } // "logout" / "clear"
+    val close = { openTab(Tab.Clipboard) } // tombol kembali → tab Clipboard
     BackHandler(onBack = close)
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Pengaturan") },
-                navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali") } },
-            )
-        },
+        // dulu TopAppBar "Pengaturan" + tombol kembali; sekarang bar tab atas ala Mac
+        topBar = { MacToolbar(model, tab, openTab) },
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
-            item {
+            if (tab == Tab.General) item {
                 Section("Notifikasi") {
                     SwitchRow(
                         "Terima saat aplikasi ditutup",
@@ -89,7 +80,7 @@ fun SettingsScreen(model: MainModel, close: () -> Unit) {
                     BatteryRow()
                 }
             }
-            item {
+            if (tab == Tab.General) item {
                 Section("Kirim") {
                     SwitchRow(
                         "Beri notifikasi ke HP lain",
@@ -98,7 +89,7 @@ fun SettingsScreen(model: MainModel, close: () -> Unit) {
                     ) { sendNotify = it; p.sendNotify = it }
                 }
             }
-            item {
+            if (tab == Tab.Connection) item {
                 Section("Akun") {
                     Info("Server", p.server.removePrefix("https://"))
                     Info("Nama perangkat", p.deviceName)
@@ -107,7 +98,7 @@ fun SettingsScreen(model: MainModel, close: () -> Unit) {
                     Action("Keluar dari server", danger = true) { confirm = "logout" }
                 }
             }
-            item {
+            if (tab == Tab.About) item {
                 Section("Tentang") {
                     Info("Versi", Updater.current(ctx))
                     val u = model.update
