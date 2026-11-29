@@ -111,6 +111,15 @@ class UiTest {
         compose.onNodeWithText("Batal").performClick()
         compose.onNodeWithTag("clip-5").assertExists()
 
+        // footer: Tambah → panel input muncul ke atas (drop-up), Tutup → hilang lagi
+        compose.onNodeWithTag("compose").assertDoesNotExist()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("compose").assertExists()
+        compose.onNodeWithText("Tutup").assertExists()
+        shot("2e-tambah")
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("compose").assertDoesNotExist()
+
         compose.onNodeWithText("Pengaturan", useUnmergedTree = true).assertDoesNotExist()
         screen = "settings"
         compose.onNodeWithText("Salin otomatis").assertExists()

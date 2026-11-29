@@ -4,9 +4,15 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,13 +24,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
@@ -41,15 +53,17 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -60,7 +74,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,9 +87,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -92,17 +106,18 @@ import kotlinx.coroutines.withContext
  * Ketuk item = salin; tekan lama = menu (Salin, Bagikan, Hapus). Pengaturan lewat ikon ⚙.
  * Seperti riwayat di Mac: kotak cari di atas daftar; geser ke kanan = sematkan / lepas (yang disematkan di paling atas,
  * hanya di HP ini), geser ke kiri = hapus (bisa dibatalkan beberapa detik lewat snackbar).
+ * Tata letak: paling atas langsung kotak cari (+ ⚙ dengan titik status) lalu daftar; kotak kirim pindah ke footer
+ * (tombol "Tambah" → panel input muncul ke atas / drop-up).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(model: MainModel, openSettings: () -> Unit) {
     val state by model.state.collectAsState()
     val snack = remember { SnackbarHostState() }
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val list = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
     val shown = model.ordered(state.items).filter { matches(it, query) }
-    val searchable = state.items.isNotEmpty()
+    var adding by rememberSaveable { mutableStateOf(false) } // panel input (drop-up) di footer terbuka
+    var draft by rememberSaveable { mutableStateOf("") } // isi kotak kirim tetap ada walau panel ditutup
     val errorShown = state.error != null && !state.connected
 
     LaunchedEffect(model.message) {
@@ -121,58 +136,61 @@ fun HomeScreen(model: MainModel, openSettings: () -> Unit) {
     LaunchedEffect(model.highlight, state.items) {
         if (model.highlight != 0L && query.isNotEmpty()) query = "" // item dari notifikasi harus terlihat
         val i = model.ordered(state.items).indexOfFirst { it.id == model.highlight }
-        // baris sebelum daftar: kotak kirim, kotak cari, pesan galat
-        if (i >= 0) list.animateScrollToItem(i + 1 + (if (searchable) 1 else 0) + (if (errorShown) 1 else 0))
+        // baris sebelum daftar: pesan galat (kotak cari ada di bar atas, kotak kirim di footer)
+        if (i >= 0) list.animateScrollToItem(i + (if (errorShown) 1 else 0))
     }
+    BackHandler(enabled = adding) { adding = false }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("PasteLAN")
-                        Spacer(Modifier.width(10.dp))
+            // dulu LargeTopAppBar "PasteLAN" + ⚙; sekarang langsung kotak cari
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { SearchField(query) { query = it } }
+                IconButton(onClick = openSettings) {
+                    Box {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan")
+                        // titik status koneksi di kanan atas ⚙ (seperti titik di ikon menu bar Mac)
                         Box(
-                            Modifier.size(10.dp).clip(CircleShape).background(
-                                when {
-                                    state.connected -> Ok
-                                    state.error != null -> MaterialTheme.colorScheme.error
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            ).testTag("status"),
+                            Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.background).padding(1.5.dp).clip(CircleShape).background(
+                                    when {
+                                        state.connected -> Ok
+                                        state.error != null -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                ).testTag("status"),
                         )
                     }
-                },
-                actions = {
-                    IconButton(onClick = openSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan") }
-                },
-                scrollBehavior = scroll,
-            )
+                }
+            }
+        },
+        bottomBar = {
+            Footer(model, adding, draft, onDraft = { draft = it }, onToggle = { adding = !adding }) { adding = false }
         },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().padding(pad).imePadding(),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp),
+            modifier = Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { Composer(model) }
-            if (searchable) item { SearchField(query) { query = it } }
             if (errorShown) {
                 item { Text(state.error ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
             if (state.loaded && state.items.isEmpty()) {
                 item {
                     Text(
-                        "Belum ada kiriman. Copy di Mac (autosync) atau kirim dari sini — semua perangkat langsung menerimanya.",
+                        "Belum ada kiriman. Copy di Mac (autosync) atau ketuk Tambah di bawah — semua perangkat langsung menerimanya.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(24.dp),
                     )
                 }
             }
-            if (searchable && shown.isEmpty() && query.isNotBlank()) {
+            if (state.items.isNotEmpty() && shown.isEmpty() && query.isNotBlank()) {
                 item {
                     Text(
                         "Tidak ada yang cocok dengan \"$query\".",
@@ -208,7 +226,12 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Outlined.Close, contentDescription = "Hapus pencarian") }
         },
         modifier = Modifier.fillMaxWidth().testTag("search"),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
     )
 }
 
@@ -255,18 +278,58 @@ private fun SwipeRow(model: MainModel, clip: Clip, content: @Composable () -> Un
     ) { content() }
 }
 
+/**
+ * Footer: tombol "Tambah"; diketuk → panel input muncul ke atas (drop-up) di atas tombol, tombol jadi "Tutup".
+ * Ikut naik di atas keyboard (ime) dan bilah navigasi.
+ */
 @Composable
-private fun Composer(model: MainModel) {
+private fun Footer(
+    model: MainModel, open: Boolean, draft: String, onDraft: (String) -> Unit, onToggle: () -> Unit, onSent: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AnimatedVisibility(
+                visible = open,
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+            ) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Composer(model, draft, onDraft, onSent) }
+            }
+            Button(
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 48.dp).testTag("add"),
+                shape = RoundedCornerShape(12.dp),
+                colors = if (open) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
+            ) {
+                Icon(if (open) Icons.Outlined.Close else Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (open) "Tutup" else "Tambah")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Composer(model: MainModel, text: String, onText: (String) -> Unit, onSent: () -> Unit) {
     val ctx = LocalContext.current
-    var text by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() } // panel dibuka → langsung bisa mengetik
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        uri?.let(model::sendImage)
+        uri?.let { model.sendImage(it); onSent() }
     }
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = text, onValueChange = { text = it }, placeholder = { Text("Tulis atau tempel teks…") },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).testTag("compose"),
+                value = text, onValueChange = onText, placeholder = { Text("Tulis atau tempel teks…") },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 220.dp).focusRequester(focus).testTag("compose"),
                 shape = RoundedCornerShape(10.dp),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -276,9 +339,10 @@ private fun Composer(model: MainModel) {
                     val type = clip?.description?.takeIf { it.mimeTypeCount > 0 }?.getMimeType(0).orEmpty()
                     if (uri != null && type.startsWith("image/")) {
                         model.sendImage(uri) // gambar di clipboard HP → langsung kirim
+                        onSent()
                     } else {
                         val t = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                        if (t.isBlank()) model.message = "Clipboard HP kosong" else text = t
+                        if (t.isBlank()) model.message = "Clipboard HP kosong" else onText(t)
                     }
                 }) {
                     Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp))
@@ -292,7 +356,7 @@ private fun Composer(model: MainModel) {
                 }
                 Spacer(Modifier.weight(1f))
                 FilledIconButton(
-                    onClick = { model.sendText(text) { text = "" } },
+                    onClick = { model.sendText(text) { onText(""); onSent() } },
                     enabled = text.isNotBlank() && !model.busy,
                     modifier = Modifier.testTag("send"),
                 ) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Kirim") }
