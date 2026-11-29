@@ -140,12 +140,13 @@ step "Jalankan deploy di VPS"; ringkasan versi & commit ada di halaman run.
 |---|---|
 | Deploy otomatis | merge / push ke `main` yang mengubah `server/` (±2 menit) |
 | Re-deploy tanpa commit baru | Actions → **Deploy server ke VPS** → **Run workflow** (bisa centang "Lewati backup") |
-| Deploy dari laptop tanpa GitHub | `server/deploy/deploy-remote.sh root@IP-VPS` |
+| Deploy dari laptop tanpa GitHub | `make deploy SSH_TARGET=root@IP-VPS` (= `server/deploy/deploy-remote.sh root@IP-VPS`; `SSH_TARGET` bisa ditulis di `.deploy.env`) |
 | Deploy binary dari Releases (di VPS) | `sudo bash deploy.sh ./pastelan-server-linux-amd64` (deploy.sh dari repo) |
-| Rollback ke binary sebelumnya | `sudo bash /usr/local/lib/pastelan/rollback.sh` (di VPS; dua kali = kembali lagi) |
+| Rollback ke binary sebelumnya | `sudo bash /usr/local/lib/pastelan/rollback.sh` (di VPS; dua kali = kembali lagi), atau dari laptop `make rollback SSH_TARGET=…` |
+| Restart / health check / log dari laptop | `make restart` · `make health` · `make logs` · `make status` (dengan `SSH_TARGET=…`); `make help` = semua perintah |
 | Versi yang jalan | `journalctl -u pastelan -o cat \| grep 'PasteLAN server' \| tail -1`, atau halaman `/admin` |
 | Status / log | `systemctl status pastelan` · `journalctl -u pastelan -f` |
-| Cek CI di lokal sebelum push | `cd server && gofmt -l . && go vet ./... && go test -race ./...` |
+| Cek CI di lokal sebelum push | `make ci` (= `cd server && gofmt -l . && go vet ./... && go test -race ./...`) |
 
 Setelah rollback, `main` di GitHub masih berisi kode bermasalah: perbaiki atau `git revert`, supaya deploy
 berikutnya tidak mengembalikan bug yang sama.

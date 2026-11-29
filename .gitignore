@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.swp
 /server/server
+.deploy.env
+/data/
