@@ -319,9 +319,12 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     // --- pembaruan ------------------------------------------------------------------------
 
     fun checkUpdate(manual: Boolean) {
+        // Cek otomatis (tiap layar dibuka) dibatasi → tidak menghabiskan batas API GitHub (60/jam per IP).
+        if (!manual && System.currentTimeMillis() - prefs.updateCheckedAt in 0 until AUTO_UPDATE_MS) return
         viewModelScope.launch {
             try {
                 val r = Updater.latest()
+                prefs.updateCheckedAt = System.currentTimeMillis()
                 update = r.takeIf { Updater.newer(it.version, Updater.current(ctx)) }
                 if (manual && update == null) message = "PasteLAN sudah versi terbaru (${Updater.current(ctx)})"
             } catch (e: ApiException) {
@@ -333,5 +336,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val MAX_IMAGE = 30 shl 20
         const val UNDO_MS = 4_000L
+        const val AUTO_UPDATE_MS = 6 * 60 * 60 * 1000L // 6 jam
     }
 }

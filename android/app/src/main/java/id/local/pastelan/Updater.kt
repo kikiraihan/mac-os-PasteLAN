@@ -34,13 +34,20 @@ object Updater {
         return false
     }
 
+    /**
+     * API GitHub tanpa login dibatasi 60 permintaan/jam per IP (IP seluler sering dipakai bersama / CGNAT),
+     * lewat batas → 403/429. Saat itu terjadi, pakai redirect halaman rilis (bukan API) sebagai cadangan.
+     */
     suspend fun latest(): Release = withContext(Dispatchers.IO) {
         val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 20_000
         c.setRequestProperty("Accept", "application/vnd.github+json")
+        c.setRequestProperty("User-Agent", USER_AGENT) // GitHub menolak (403) permintaan tanpa User-Agent
         try {
-            if (c.responseCode != 200) throw ApiException(c.responseCode, "Gagal memeriksa pembaruan (HTTP ${c.responseCode})")
+            val code = c.responseCode
+            if (code == 403 || code == 429) return@withContext latestFromPage(code)
+            if (code != 200) throw ApiException(code, "Gagal memeriksa pembaruan (HTTP $code)")
             val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val assets = o.optJSONArray("assets")
             var apk: String? = null
@@ -59,4 +66,33 @@ object Updater {
             c.disconnect()
         }
     }
+
+    /**
+     * Cadangan: https://github.com/<repo>/releases/latest → 302 ke .../releases/tag/v<versi>.
+     * Tautan APK langsung tidak diketahui di sini, jadi tombol "Unduh" membuka halaman rilis.
+     */
+    private fun latestFromPage(apiCode: Int): Release {
+        val limited = ApiException(apiCode, "GitHub sedang membatasi pemeriksaan dari jaringan ini (HTTP $apiCode). Coba lagi nanti.")
+        val c = URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection
+        c.connectTimeout = 15_000
+        c.readTimeout = 20_000
+        c.instanceFollowRedirects = false
+        c.requestMethod = "HEAD"
+        c.setRequestProperty("User-Agent", USER_AGENT)
+        try {
+            if (c.responseCode !in 300..399) throw limited
+            val loc = c.getHeaderField("Location").orEmpty()
+            val prefix = "https://github.com/$REPO/releases/tag/"
+            if (!loc.startsWith(prefix)) throw limited
+            val tag = loc.removePrefix(prefix).substringBefore('?').substringBefore('#')
+            if (tag.isEmpty() || tag.any { !(it.isLetterOrDigit() || it == '.' || it == '-') }) throw limited
+            return Release(tag.removePrefix("v"), prefix + tag, null)
+        } catch (e: IOException) {
+            throw limited
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private const val USER_AGENT = "PasteLAN-Android"
 }

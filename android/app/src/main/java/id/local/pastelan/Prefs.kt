@@ -27,6 +27,11 @@ class Prefs(context: Context) {
         get() = sp.getString("token", null)?.let { Secure.decrypt(it) }
         set(v) = sp.edit().apply { if (v == null) remove("token") else putString("token", Secure.encrypt(v)) }.apply()
 
+    /** Waktu (ms) cek pembaruan terakhir yang berhasil; cek otomatis tidak diulang sebelum jedanya lewat. */
+    var updateCheckedAt: Long
+        get() = sp.getLong("update_checked_at", 0)
+        set(v) = sp.edit().putLong("update_checked_at", v).apply()
+
     var deviceName: String
         get() = sp.getString("device_name", "") ?: ""
         set(v) = sp.edit().putString("device_name", v).apply()
