@@ -9,6 +9,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,24 +28,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,7 +74,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -71,13 +90,20 @@ import kotlinx.coroutines.withContext
 /**
  * Satu layar: kotak kirim di atas, riwayat server di bawah (terbaru di atas, sama dengan PWA).
  * Ketuk item = salin; tekan lama = menu (Salin, Bagikan, Hapus). Pengaturan lewat ikon ⚙.
- * (Sekarang: lewat tab Umum / Koneksi / Tentang di bar atas, lihat [MacToolbar].)
+ * Seperti riwayat di Mac: kotak cari di atas daftar; geser ke kanan = sematkan / lepas (yang disematkan di paling atas,
+ * hanya di HP ini), geser ke kiri = hapus (bisa dibatalkan beberapa detik lewat snackbar).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(model: MainModel, openTab: (Tab) -> Unit) {
+fun HomeScreen(model: MainModel, openSettings: () -> Unit) {
     val state by model.state.collectAsState()
     val snack = remember { SnackbarHostState() }
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val list = rememberLazyListState()
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = model.ordered(state.items).filter { matches(it, query) }
+    val searchable = state.items.isNotEmpty()
+    val errorShown = state.error != null && !state.connected
 
     LaunchedEffect(model.message) {
         model.message?.let {
@@ -85,24 +111,56 @@ fun HomeScreen(model: MainModel, openTab: (Tab) -> Unit) {
             model.message = null
         }
     }
+    LaunchedEffect(model.undoClip) {
+        val clip = model.undoClip ?: return@LaunchedEffect
+        val r = snack.showSnackbar("Kiriman dihapus", actionLabel = "Batal", duration = SnackbarDuration.Short)
+        if (r == SnackbarResult.ActionPerformed) model.undoDelete(clip)
+        if (model.undoClip == clip) model.undoClip = null
+    }
+    LaunchedEffect(state.loaded, state.session, state.items) { model.prunePins() }
     LaunchedEffect(model.highlight, state.items) {
-        val i = state.items.indexOfFirst { it.id == model.highlight }
-        if (i >= 0) list.animateScrollToItem(i + 1)
+        if (model.highlight != 0L && query.isNotEmpty()) query = "" // item dari notifikasi harus terlihat
+        val i = model.ordered(state.items).indexOfFirst { it.id == model.highlight }
+        // baris sebelum daftar: kotak kirim, kotak cari, pesan galat
+        if (i >= 0) list.animateScrollToItem(i + 1 + (if (searchable) 1 else 0) + (if (errorShown) 1 else 0))
     }
 
     Scaffold(
-        // bar atas ala toolbar Pengaturan Mac (dulu LargeTopAppBar + ikon ⚙)
-        topBar = { MacToolbar(model, Tab.Clipboard, openTab) },
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("PasteLAN")
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            Modifier.size(10.dp).clip(CircleShape).background(
+                                when {
+                                    state.connected -> Ok
+                                    state.error != null -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            ).testTag("status"),
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = openSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan") }
+                },
+                scrollBehavior = scroll,
+            )
+        },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().padding(pad).imePadding(),
-            contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 32.dp),
+            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item { Composer(model) }
-            if (state.error != null && !state.connected) {
+            if (searchable) item { SearchField(query) { query = it } }
+            if (errorShown) {
                 item { Text(state.error ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
             if (state.loaded && state.items.isEmpty()) {
@@ -114,11 +172,87 @@ fun HomeScreen(model: MainModel, openTab: (Tab) -> Unit) {
                     )
                 }
             }
-            items(state.items, key = { state.session + it.id }) { clip ->
-                ClipRow(model, clip, mine = clip.device == state.you, highlighted = clip.id == model.highlight)
+            if (searchable && shown.isEmpty() && query.isNotBlank()) {
+                item {
+                    Text(
+                        "Tidak ada yang cocok dengan \"$query\".",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                }
+            }
+            items(shown, key = { state.session + it.id }) { clip ->
+                SwipeRow(model, clip) {
+                    ClipRow(model, clip, mine = clip.device == state.you, highlighted = clip.id == model.highlight, pinned = model.isPinned(clip))
+                }
             }
         }
     }
+}
+
+/** Cocok dengan teks, nama pengirim, atau "gambar" untuk kiriman gambar (tanpa beda huruf besar / kecil). */
+private fun matches(clip: Clip, query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return clip.text.contains(q, ignoreCase = true) || clip.from.contains(q, ignoreCase = true) ||
+        (clip.isImage && "gambar".contains(q, ignoreCase = true))
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query, onValueChange = onChange, singleLine = true,
+        placeholder = { Text("Cari riwayat…") },
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Outlined.Close, contentDescription = "Hapus pencarian") }
+        },
+        modifier = Modifier.fillMaxWidth().testTag("search"),
+        shape = RoundedCornerShape(10.dp),
+    )
+}
+
+/** Geser ke kanan = sematkan / lepas (baris kembali ke tempatnya), geser ke kiri = hapus (dengan "Batal"). */
+@Composable
+private fun SwipeRow(model: MainModel, clip: Clip, content: @Composable () -> Unit) {
+    val pinned = model.isPinned(clip)
+    val swipe = rememberSwipeToDismissBoxState(
+        confirmValueChange = {
+            when (it) {
+                SwipeToDismissBoxValue.StartToEnd -> { model.togglePin(clip); false }
+                SwipeToDismissBoxValue.EndToStart -> { model.deleteWithUndo(clip); true }
+                SwipeToDismissBoxValue.Settled -> true
+            }
+        },
+        positionalThreshold = { it * 0.35f },
+    )
+    SwipeToDismissBox(
+        state = swipe,
+        backgroundContent = {
+            val dir = swipe.dismissDirection
+            val (color, icon, label) = when (dir) {
+                SwipeToDismissBoxValue.EndToStart -> Triple(MaterialTheme.colorScheme.error, Icons.Outlined.Delete, "Hapus")
+                else -> Triple(
+                    MaterialTheme.colorScheme.primary,
+                    if (pinned) Icons.Outlined.PushPin else Icons.Filled.PushPin,
+                    if (pinned) "Lepas" else "Sematkan",
+                )
+            }
+            Row(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
+                    .background(if (dir == SwipeToDismissBoxValue.Settled) Color.Transparent else color)
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (dir == SwipeToDismissBoxValue.EndToStart) Arrangement.End else Arrangement.Start,
+            ) {
+                if (dir != SwipeToDismissBoxValue.Settled) {
+                    Icon(icon, contentDescription = null, tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        },
+    ) { content() }
 }
 
 @Composable
@@ -169,7 +303,7 @@ private fun Composer(model: MainModel) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ClipRow(model: MainModel, clip: Clip, mine: Boolean, highlighted: Boolean) {
+private fun ClipRow(model: MainModel, clip: Clip, mine: Boolean, highlighted: Boolean, pinned: Boolean = false) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -185,7 +319,14 @@ private fun ClipRow(model: MainModel, clip: Clip, mine: Boolean, highlighted: Bo
                 .testTag("clip-${clip.id}"),
         ) {
             Column(Modifier.padding(12.dp)) {
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (pinned) {
+                        Icon(
+                            Icons.Filled.PushPin, contentDescription = "Disematkan", tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp).testTag("pin-${clip.id}"),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Text(
                         (if (mine) "HP ini" else clip.from.ifBlank { "Perangkat lain" }) + " · " + timeLabel(clip.time),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -220,6 +361,7 @@ private fun ClipRow(model: MainModel, clip: Clip, mine: Boolean, highlighted: Bo
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Salin") }, onClick = { menu = false; model.copy(clip) })
+            DropdownMenuItem(text = { Text(if (pinned) "Lepas sematan" else "Sematkan") }, onClick = { menu = false; model.togglePin(clip) })
             if (!clip.isImage && (clip.text.lines().size > 8 || clip.text.length > 400)) {
                 DropdownMenuItem(text = { Text(if (expanded) "Ringkas" else "Lihat semua") }, onClick = { menu = false; expanded = !expanded })
             }

@@ -8,16 +8,19 @@ satu APK untuk server PasteLAN mana pun. Hanya untuk **metode server** (bukan Wi
 - **Notifikasi kiriman baru dengan tombol Salin** — teks / gambar dari Mac, browser, atau HP lain langsung masuk
   clipboard HP **tanpa membuka aplikasi** (ini yang tidak bisa dilakukan PWA di Android). Ketuk notifikasi = buka
   aplikasi + salin. Isi tidak tampil di layar kunci.
-- Pilih yang diberi tahu (tab **Umum** → Notifikasi): **semua kiriman dari perangkat lain** (termasuk autosync Mac,
+- Pilih yang diberi tahu (Pengaturan → Notifikasi): **semua kiriman dari perangkat lain** (termasuk autosync Mac,
   bawaan) atau **hanya kiriman dengan notifikasi** (⌃ + klik clip di menu Mac).
 - **Salin otomatis** (opsional): kiriman baru langsung masuk clipboard HP.
-- Riwayat server (terbaru di atas): ketuk = salin, tekan lama = Salin / Bagikan / Hapus.
+- Riwayat server (terbaru di atas): ketuk = salin, tekan lama = Salin / Sematkan / Bagikan / Hapus.
+- Seperti riwayat di Mac: **kotak cari** (teks, nama pengirim, atau "gambar"); **geser ke kanan** = sematkan / lepas
+  (yang disematkan tampil paling atas, hanya di HP ini); **geser ke kiri** = hapus dari server, bisa **Batal** ±4 detik.
+  Catatan: server tidak tahu soal sematan, jadi clip yang disematkan tetap bisa terbuang oleh batas riwayat server.
 - Kirim teks (tombol **Tempel** mengambil clipboard HP; gambar di clipboard langsung terkirim) atau pilih gambar.
 - **Bagikan → PasteLAN** dari aplikasi lain (teks & gambar), dan **"Kirim ke PasteLAN"** di menu pilihan teks.
 - Masuk tanpa password: **Scan QR dari Mac** (menu → Tambah HP (scan QR)…) atau tempel **link setup** dari halaman
   admin (link di clipboard langsung terisi). Password perangkat tetap bisa dipakai bila diaktifkan admin.
 - Token perangkat disimpan terenkripsi (Android Keystore), data aplikasi tidak ikut backup.
-- **Periksa pembaruan** (tab **Tentang**): membandingkan versi dengan rilis GitHub, tombol Unduh membuka
+- **Periksa pembaruan** (Pengaturan → Tentang): membandingkan versi dengan rilis GitHub, tombol Unduh membuka
   `PasteLAN.apk` di browser; Android memastikan tanda tangannya sama dengan versi terpasang.
 
 ## Unduh
@@ -33,9 +36,9 @@ Tanpa Google / FCM: layanan latar depan memegang **long-poll** `GET /api/items?w
 aplikasi Mac & PWA). Android mewajibkan notifikasi tetap **"Menunggu kiriman"** (kanal *Koneksi latar*, prioritas
 minimum — bisa disembunyikan di Pengaturan Android → Notifikasi PasteLAN). Isi clipboard hanya lewat server sendiri.
 
-- Izinkan **"berjalan tanpa pembatasan baterai"** (tombol di tab Umum aplikasi) — tanpa ini sebagian HP
+- Izinkan **"berjalan tanpa pembatasan baterai"** (tombol di Pengaturan aplikasi) — tanpa ini sebagian HP
   (Xiaomi, Samsung, Oppo, …) memutus koneksi latar sehingga notifikasi telat.
-- Bisa dimatikan: tab Umum → **Terima saat aplikasi ditutup** (notifikasi hanya saat aplikasi dibuka).
+- Bisa dimatikan: Pengaturan → **Terima saat aplikasi ditutup** (notifikasi hanya saat aplikasi dibuka).
 - Item yang ditandai server `notify: true` = dikirim dengan `?notify=1` (⌃ + klik di Mac / tombol di HP lain).
 - Gambar diunduh ke folder cache aplikasi untuk pratinjau & salin, dan dihapus begitu hilang dari riwayat server
   atau saat keluar.

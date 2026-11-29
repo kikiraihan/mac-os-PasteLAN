@@ -23,7 +23,6 @@ import id.local.pastelan.ui.LoginScreen
 import id.local.pastelan.ui.MainModel
 import id.local.pastelan.ui.PasteLANTheme
 import id.local.pastelan.ui.SettingsScreen
-import id.local.pastelan.ui.Tab
 
 class MainActivity : ComponentActivity() {
     private val model: MainModel by viewModels()
@@ -41,12 +40,11 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     val state by model.state.collectAsState()
                     LaunchedEffect(state.loggedOut) { if (state.loggedOut && model.loggedIn) model.onLoggedOut() }
-                    // tab di bar atas (ala jendela Pengaturan Mac); Clipboard = layar utama
-                    var tab by rememberSaveable { mutableStateOf(Tab.Clipboard) }
+                    var settings by rememberSaveable { mutableStateOf(false) }
                     when {
                         !model.loggedIn -> LoginScreen(model, setupLink)
-                        tab != Tab.Clipboard -> SettingsScreen(model, tab) { tab = it }
-                        else -> HomeScreen(model) { tab = it }
+                        settings -> SettingsScreen(model) { settings = false }
+                        else -> HomeScreen(model) { settings = true }
                     }
                 }
             }

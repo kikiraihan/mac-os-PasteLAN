@@ -60,12 +60,23 @@ class Prefs(context: Context) {
         get() = sp.getLong("seen_time", -1)
         set(v) = sp.edit().putLong("seen_time", v).apply()
 
+    /**
+     * Clip yang disematkan, hanya di HP ini (server tidak tahu): "sesi:id" → waktu disematkan (ms).
+     * Seperti di Mac, yang disematkan tampil paling atas; sematan item yang sudah hilang dari riwayat server dibuang.
+     */
+    var pins: Map<String, Long>
+        get() = (sp.getStringSet("pins", null) ?: emptySet()).mapNotNull { e ->
+            val i = e.lastIndexOf('=')
+            if (i <= 0) null else e.substring(0, i) to (e.substring(i + 1).toLongOrNull() ?: 0L)
+        }.toMap()
+        set(v) = sp.edit().putStringSet("pins", v.map { (k, t) -> "$k=$t" }.toSet()).apply()
+
     val loggedIn get() = server.isNotBlank() && token != null
 
     fun api() = Api(server, token)
 
     fun clearSession() {
-        sp.edit().remove("token").remove("seen_session").remove("seen_time").apply()
+        sp.edit().remove("token").remove("seen_session").remove("seen_time").remove("pins").apply()
     }
 
     companion object {
