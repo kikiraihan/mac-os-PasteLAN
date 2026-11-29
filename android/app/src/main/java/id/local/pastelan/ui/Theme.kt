@@ -18,7 +18,7 @@ private val BlueDark = Color(0xFF0A84FF)
 fun PasteLANTheme(content: @Composable () -> Unit) {
     val scheme = if (isSystemInDarkTheme()) {
         darkColorScheme(
-            primary = BlueDark, onPrimary = Color.White,
+            primary = BlueDark, onPrimary = Color.White, inversePrimary = Blue, // inversePrimary: tombol "Batal" di snackbar
             primaryContainer = Color(0xFF0A2A4D), onPrimaryContainer = Color(0xFFD6E8FF),
             secondary = BlueDark, secondaryContainer = Color(0xFF0A2A4D), onSecondaryContainer = Color(0xFFD6E8FF),
             background = Color.Black, onBackground = Color(0xFFF5F5F7),
@@ -31,7 +31,7 @@ fun PasteLANTheme(content: @Composable () -> Unit) {
         )
     } else {
         lightColorScheme(
-            primary = Blue, onPrimary = Color.White,
+            primary = Blue, onPrimary = Color.White, inversePrimary = BlueDark, // inversePrimary: tombol "Batal" di snackbar
             primaryContainer = Color(0xFFE5F0FF), onPrimaryContainer = Color(0xFF00326B),
             secondary = Blue, secondaryContainer = Color(0xFFE5F0FF), onSecondaryContainer = Color(0xFF00326B),
             background = Color(0xFFF5F5F7), onBackground = Color(0xFF1D1D1F),

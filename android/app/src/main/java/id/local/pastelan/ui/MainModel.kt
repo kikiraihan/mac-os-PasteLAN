@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -21,10 +22,11 @@ import id.local.pastelan.SetupLink
 import id.local.pastelan.Sync
 import id.local.pastelan.SyncService
 import id.local.pastelan.Updater
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class MainModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
@@ -226,6 +228,73 @@ class MainModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- sematkan & hapus dengan "Batal" (geser di daftar) -------------------------------
+
+    /** Sematan lokal ("sesi:id" → waktu disematkan), lihat [Prefs.pins]. */
+    var pins by mutableStateOf(prefs.pins)
+        private set
+
+    /** Item yang baru digeser untuk dihapus: disembunyikan dulu, baru dihapus di server setelah [UNDO_MS]. */
+    val pendingDelete = mutableStateListOf<Long>()
+    var undoClip by mutableStateOf<Clip?>(null) // memicu snackbar "Dihapus · Batal"
+    private val deleteTokens = mutableMapOf<Long, Any>() // hapus → batal → hapus lagi: hanya penghapusan terakhir yang berlaku
+
+    private fun pinKey(clip: Clip) = state.value.session + ":" + clip.id
+
+    fun isPinned(clip: Clip) = pinKey(clip) in pins
+
+    fun togglePin(clip: Clip) {
+        val k = pinKey(clip)
+        pins = if (k in pins) pins - k else pins + (k to System.currentTimeMillis())
+        prefs.pins = pins
+        message = if (k in pins) "Disematkan" else "Sematan dilepas"
+    }
+
+    /** Buang sematan item yang sudah tidak ada di riwayat server (sesi lain / terhapus / kena batas riwayat). */
+    fun prunePins() {
+        val s = state.value
+        if (!s.loaded || pins.isEmpty()) return
+        val alive = s.items.map { s.session + ":" + it.id }.toSet()
+        val kept = pins.filterKeys { it in alive }
+        if (kept.size != pins.size) {
+            pins = kept
+            prefs.pins = kept
+        }
+    }
+
+    /** Urutan tampil: yang disematkan dulu (urut waktu disematkan, seperti Mac), lalu sisanya (terbaru di atas). */
+    fun ordered(items: List<Clip>): List<Clip> {
+        val visible = items.filter { it.id !in pendingDelete }
+        val pinned = visible.filter { isPinned(it) }.sortedBy { pins[pinKey(it)] ?: 0L }
+        return pinned + visible.filter { !isPinned(it) }
+    }
+
+    fun deleteWithUndo(clip: Clip) {
+        if (clip.id in pendingDelete) return
+        val token = Any()
+        deleteTokens[clip.id] = token
+        pendingDelete.add(clip.id)
+        undoClip = clip
+        viewModelScope.launch {
+            delay(UNDO_MS)
+            if (deleteTokens[clip.id] !== token) return@launch // dibatalkan
+            try {
+                prefs.api().delete(clip.id)
+                Sync.refresh(ctx)
+            } catch (e: ApiException) {
+                message = e.message
+            } finally {
+                deleteTokens.remove(clip.id)
+                pendingDelete.remove(clip.id)
+            }
+        }
+    }
+
+    fun undoDelete(clip: Clip) {
+        deleteTokens.remove(clip.id)
+        pendingDelete.remove(clip.id)
+    }
+
     fun clearAll() {
         viewModelScope.launch {
             try {
@@ -263,5 +332,6 @@ class MainModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val MAX_IMAGE = 30 shl 20
+        const val UNDO_MS = 4_000L
     }
 }

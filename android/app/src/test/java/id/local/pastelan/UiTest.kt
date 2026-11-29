@@ -12,15 +12,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import id.local.pastelan.ui.HomeScreen
 import id.local.pastelan.ui.LoginScreen
 import id.local.pastelan.ui.MainModel
 import id.local.pastelan.ui.PasteLANTheme
 import id.local.pastelan.ui.SettingsScreen
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -31,7 +38,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Tes tampilan & notifikasi tanpa emulator (Robolectric). Screenshot setiap layar disimpan di
@@ -84,6 +90,35 @@ class UiTest {
         // ketuk item = salin
         compose.onNodeWithTag("clip-5").performClick()
         compose.waitUntil(3_000) { clipboardText() == "ssh deploy@10.0.0.5 -p 2222" }
+
+        // cari: hanya yang cocok yang tampil
+        compose.onNodeWithTag("search").performTextInput("gorontalo")
+        compose.onNodeWithText("ssh deploy@10.0.0.5 -p 2222").assertDoesNotExist()
+        compose.onNodeWithText("Alamat", substring = true).assertExists()
+        shot("2b-cari")
+        compose.onNodeWithTag("search").performTextClearance()
+
+        // geser ke kanan = sematkan (pindah ke paling atas, ada ikon pin)
+        compose.onNodeWithTag("clip-3").performTouchInput { swipeRight() }
+        compose.onNodeWithTag("pin-3", useUnmergedTree = true).assertExists()
+        shot("2c-sematkan")
+
+        // geser ke kiri = hapus: langsung hilang dari daftar, bisa dibatalkan
+        compose.onNodeWithTag("clip-5").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("clip-5").assertDoesNotExist()
+        compose.waitUntil(6_000) { compose.onAllNodesWithText("Batal").fetchSemanticsNodes().isNotEmpty() }
+        shot("2d-hapus")
+        compose.onNodeWithText("Batal").performClick()
+        compose.onNodeWithTag("clip-5").assertExists()
+
+        // footer: Tambah → panel input muncul ke atas (drop-up), Tutup → hilang lagi
+        compose.onNodeWithTag("compose").assertDoesNotExist()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("compose").assertExists()
+        compose.onNodeWithText("Tutup").assertExists()
+        shot("2e-tambah")
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("compose").assertDoesNotExist()
 
         compose.onNodeWithText("Pengaturan", useUnmergedTree = true).assertDoesNotExist()
         screen = "settings"
