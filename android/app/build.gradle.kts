@@ -95,11 +95,13 @@ dependencies {
 
 // Robolectric biasanya mengunduh jar android-all sendiri saat tes jalan (tanpa retry) → tes UiTest kadang gagal
 // di CI karena jaringan (IOException di MavenArtifactFetcher). Jar diunduh lewat Gradle (ada retry & cache) lalu
-// Robolectric dijalankan offline. Versi harus cocok dengan versi Robolectric di atas + @Config(sdk = [34]) di UiTest
-// (4.14.x, SDK 34 → 14-robolectric-10818077-i7). Ganti keduanya bersamaan saat menaikkan Robolectric / SDK tes.
+// Robolectric dijalankan offline. Versi harus cocok dengan versi Robolectric di atas + @Config(sdk = [35]) di UiTest
+// (4.14.x, SDK 35 → 15-robolectric-12650502-i7). Ganti keduanya bersamaan saat menaikkan Robolectric / SDK tes.
+// Robolectric juga selalu memuat resource aplikasi dengan SDK tertinggi yang didukungnya (4.14.x → 35), jadi SDK tes
+// sengaja disamakan dengan SDK itu: cukup satu jar. Kalau SDK tes beda, jar SDK tertinggi juga harus diunduh di sini.
 val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
 dependencies {
-    robolectricSdk("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricSdk("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
 val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
 val prepareRobolectricSdk by tasks.registering(Copy::class) {
