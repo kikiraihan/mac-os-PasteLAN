@@ -45,7 +45,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
+@Config(sdk = [35], qualifiers = "w400dp-h860dp-xhdpi")
 class UiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val app: Application = ApplicationProvider.getApplicationContext()
