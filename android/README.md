@@ -71,7 +71,9 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties     # sekali
 cd .. && ./scripts/test-android.sh                   # klien Android ⇄ server Go asli
 ```
 
-`UiTest` (Robolectric) menyimpan screenshot tiap layar di `app/build/screenshots/`. Build debug memakai package
+`UiTest` (Robolectric) menyimpan screenshot tiap layar di `app/build/screenshots/`. Jar SDK Robolectric
+(`android-all-instrumented`) diunduh Gradle sebelum tes, lalu Robolectric jalan offline (lihat `app/build.gradle.kts`;
+versinya ikut diganti saat menaikkan Robolectric / `@Config(sdk)`). Build debug memakai package
 `id.local.pastelan.debug` (bisa terpasang berdampingan dengan versi rilis). Versi = `Resources/Info.plist`
 (`CFBundleShortVersionString` → versionName, `CFBundleVersion` → versionCode), sama dengan aplikasi Mac & server.
 Server lokal: `http://10.0.2.2:8080` (emulator) / `127.0.0.1` diizinkan tanpa HTTPS; selain itu wajib HTTPS.
