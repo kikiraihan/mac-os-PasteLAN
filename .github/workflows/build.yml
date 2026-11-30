@@ -25,6 +25,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Cache Gradle (dependensi + jar SDK Robolectric) → lebih sedikit unduhan, lebih jarang gagal karena jaringan.
+          cache: gradle
       # Runner ubuntu-latest sudah membawa Android SDK ($ANDROID_HOME); platform/build-tools yang kurang diunduh
       # sendiri oleh Gradle. (android-actions/setup-android@v3 gagal: memasang paket lama "tools" yang sudah dihapus.)
       - name: Android SDK bawaan runner
